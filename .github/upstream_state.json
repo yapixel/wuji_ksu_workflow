@@ -1,7 +1,7 @@
 {
-  "ksu_repo": "yapixel/KernelSU",
-  "ksu_branch": "master",
-  "ksu_last_sha": "38ee57b92dcc03cee7b8a7e389f45474e190bc5b",
+  "ksu_repo": "RexxSU/KernelSU",
+  "ksu_branch": "rebase",
+  "ksu_last_sha": "a874b0ef369d49e0cbaa45f5f35bdc442ff04a29",
   "susfs_repo": "https://gitlab.com/simonpunk/susfs4ksu.git",
   "susfs_branch": "gki-android16-6.12",
   "susfs_last_sha": "fb58aef70a9c2aca8f0f85fba14017af94c4e789",
