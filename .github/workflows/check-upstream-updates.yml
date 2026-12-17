@@ -1,0 +1,119 @@
+name: Auto Check Upstream Patches & Trigger CI
+
+# Poll yapixel/xxksu_susfs_patch main; when the patch repo advances,
+# dispatch the kernel build (which pins and sha256-verifies the patches
+# itself). State advances only after a successful dispatch, so a failed
+# dispatch is retried on the next poll instead of silently skipping
+# that upstream version.
+
+on:
+  schedule:
+    - cron: '0 */3 * * *'
+  workflow_dispatch:
+    inputs:
+      force_trigger:
+        description: 'Force trigger build workflow even if upstream unchanged'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: check-upstream-updates
+  cancel-in-progress: false
+
+jobs:
+  check_and_trigger:
+    name: Check Upstream Patch Updates
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7.0.1
+
+      - name: Check Upstream Patch Repository
+        id: check_upstream
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          STATE_FILE=".github/upstream_state.json"
+          PATCH_REPO=$(jq -r '.patch_repo // "yapixel/xxksu_susfs_patch"' "$STATE_FILE")
+          PATCH_BRANCH=$(jq -r '.patch_branch // "main"' "$STATE_FILE")
+          OLD_PATCH_SHA=$(jq -r '.patch_last_sha // ""' "$STATE_FILE")
+
+          echo "🔍 Checking upstream patches ($PATCH_REPO:$PATCH_BRANCH)..."
+          NEW_PATCH_SHA=$(git ls-remote "https://github.com/${PATCH_REPO}.git" "refs/heads/${PATCH_BRANCH}" | awk '{print $1}')
+          if ! printf '%s' "$NEW_PATCH_SHA" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::Could not resolve ${PATCH_REPO} ${PATCH_BRANCH} (got: '${NEW_PATCH_SHA}')"
+            exit 1
+          fi
+
+          echo "Patches Current:   $OLD_PATCH_SHA"
+          echo "Patches Upstream:  $NEW_PATCH_SHA"
+
+          TRIGGER_BUILD="false"
+          if [ "$NEW_PATCH_SHA" != "$OLD_PATCH_SHA" ]; then
+            echo "✨ xxksu_susfs_patch has new commit: ${NEW_PATCH_SHA:0:7}"
+            TRIGGER_BUILD="true"
+          fi
+          if [ "${{ github.event.inputs.force_trigger }}" = "true" ]; then
+            echo "⚡ Force trigger requested by user!"
+            TRIGGER_BUILD="true"
+          fi
+
+          echo "trigger_build=$TRIGGER_BUILD" >> "$GITHUB_OUTPUT"
+          echo "new_patch_sha=$NEW_PATCH_SHA" >> "$GITHUB_OUTPUT"
+
+      # Dispatch BEFORE advancing state (see header comment). The build
+      # workflow's own concurrency group queues this behind any manual
+      # dispatch instead of cancelling either run.
+      - name: Trigger Build Workflow
+        if: steps.check_upstream.outputs.trigger_build == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          echo "🚀 Triggering Build Lenovo TB324ZC..."
+          gh workflow run build-tb324zc-ksu.yml --ref "${{ github.ref_name }}"
+          {
+            echo "### 🚀 Upstream Patch Update Detected & CI Triggered"
+            echo "- **xxksu_susfs_patch Commit**: \`${{ steps.check_upstream.outputs.new_patch_sha }}\`"
+            echo "- **Triggered Workflow**: \`build-tb324zc-ksu.yml\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Update State File and Commit
+        if: steps.check_upstream.outputs.trigger_build == 'true'
+        run: |
+          set -euo pipefail
+          NEW_PATCH_SHA="${{ steps.check_upstream.outputs.new_patch_sha }}"
+          TIMESTAMP=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+          STATE_FILE=".github/upstream_state.json"
+
+          jq --arg patch "$NEW_PATCH_SHA" --arg time "$TIMESTAMP" \
+            '.patch_repo = (.patch_repo // "yapixel/xxksu_susfs_patch")
+             | .patch_branch = (.patch_branch // "main")
+             | .patch_last_sha = $patch | .last_updated = $time' \
+            "$STATE_FILE" > "${STATE_FILE}.tmp" && mv "${STATE_FILE}.tmp" "$STATE_FILE"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add "$STATE_FILE"
+
+          if git diff --staged --quiet; then
+            echo "No state changes to commit."
+          else
+            git commit -m "chore(upstream): sync xxksu_susfs_patch state to ${NEW_PATCH_SHA:0:7}"
+            git push origin HEAD:${{ github.ref_name }}
+          fi
+
+      - name: Report No Update
+        if: steps.check_upstream.outputs.trigger_build != 'true'
+        run: |
+          {
+            echo "### 💤 Upstream Check Completed"
+            echo "- **Status**: No new commits detected in xxksu_susfs_patch."
+            echo "- **Current xxksu_susfs_patch SHA**: \`${{ steps.check_upstream.outputs.new_patch_sha }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
