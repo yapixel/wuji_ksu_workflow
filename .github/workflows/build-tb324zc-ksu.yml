@@ -75,7 +75,20 @@ jobs:
       susfs_matrix: ${{ steps.set-matrix.outputs.susfs_matrix }}
       ksu_ver: ${{ steps.meta.outputs.ksu_ver }}
       susfs_ver: ${{ steps.meta.outputs.susfs_ver }}
+      upstream_patch_commit: ${{ steps.pin.outputs.upstream_patch_commit }}
+      patch11_sha256: ${{ steps.pin.outputs.patch11_sha256 }}
+      patch51_sha256: ${{ steps.pin.outputs.patch51_sha256 }}
     steps:
+      - uses: actions/checkout@v7.0.1
+
+      # Resolve xxksu_susfs_patch main ONCE for the whole run; every build
+      # job fetches Patch 11/51 at this pinned commit and verifies sha256
+      # against the manifest at the same commit (fail-closed).
+      - name: Pin Upstream Patches (xxksu_susfs_patch)
+        id: pin
+        if: github.event.inputs.enable_susfs != 'false'
+        run: bash .github/scripts/fetch_pinned_upstream_patches.sh "${{ github.workspace }}/upstream_patches"
+
       - id: set-matrix
         run: |
           SUSFS_INPUT="${{ github.event.inputs.enable_susfs }}"
@@ -132,6 +145,13 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
+
+      - name: Fetch Pinned Upstream Patches
+        if: matrix.enable_susfs == 'true'
+        env:
+          EXPECTED_PATCH11_SHA256: ${{ needs.matrix_prep.outputs.patch11_sha256 }}
+          EXPECTED_PATCH51_SHA256: ${{ needs.matrix_prep.outputs.patch51_sha256 }}
+        run: bash .github/scripts/fetch_pinned_upstream_patches.sh "${{ github.workspace }}/upstream_patches" "${{ needs.matrix_prep.outputs.upstream_patch_commit }}"
 
       - name: Configure Fast Git Protocol
         run: |
@@ -349,7 +369,14 @@ jobs:
           #patch -p1 < deinlined.patch
           #patch -p1 < "${{ github.workspace }}/.github/patches/xxksu/51_add_susfs_in_gki-android16-6.12.38-deinlined.patch"
 
-          patch -p1 -l --fuzz=3 < <(curl -fsSL "https://raw.githubusercontent.com/yapixel/xxksu_susfs_patch/refs/heads/main/patches/gki-android16-6.12/51_deinlined_susfs_hooks_android16-6.12-2025-09_r38.patch")
+          # Strict apply of the pinned, sha256-verified Patch 51: no fuzz,
+          # any reject fails the job instead of silently drifting.
+          patch -p1 -l --fuzz=0 < "${{ github.workspace }}/upstream_patches/51_deinlined_susfs_hooks_android16-6.12-2025-09_r38.patch"
+          if find . -name '*.rej' -print -quit | grep -q .; then
+            echo "::error::Patch 51 left .rej files behind"
+            find . -name '*.rej'
+            exit 1
+          fi
           
       - name: Apply KernelSU SuSFS Patch (11)
         if: matrix.enable_susfs == 'true'
@@ -358,7 +385,13 @@ jobs:
           echo "=== [11] Apply SuSFS integration patch to KernelSU ==="
           
           #patch -p1 -l --fuzz=3 < <(curl -fsSL "https://github.com/midori01/KernelSU/commit/xx.patch")
-          patch -p1 -l --fuzz=3 < <(curl -fsSL "https://raw.githubusercontent.com/yapixel/xxksu_susfs_patch/refs/heads/main/patches/xxksu/11_enable_susfs_for_ksu.patch")
+          # Strict apply of the pinned, sha256-verified Patch 11.
+          patch -p1 -l --fuzz=0 < "${{ github.workspace }}/upstream_patches/11_enable_susfs_for_ksu.patch"
+          if find . -name '*.rej' -print -quit | grep -q .; then
+            echo "::error::Patch 11 left .rej files behind"
+            find . -name '*.rej'
+            exit 1
+          fi
 
       - name: Inject Defconfig Flags
         uses: ./.github/actions/kernel-config
@@ -525,6 +558,13 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
+
+      - name: Fetch Pinned Upstream Patches
+        if: matrix.enable_susfs == 'true'
+        env:
+          EXPECTED_PATCH11_SHA256: ${{ needs.matrix_prep.outputs.patch11_sha256 }}
+          EXPECTED_PATCH51_SHA256: ${{ needs.matrix_prep.outputs.patch51_sha256 }}
+        run: bash .github/scripts/fetch_pinned_upstream_patches.sh "${{ github.workspace }}/upstream_patches" "${{ needs.matrix_prep.outputs.upstream_patch_commit }}"
 
       - name: Configure Fast Git Protocol
         run: |
@@ -740,7 +780,14 @@ jobs:
           #patch -p1 < deinlined.patch
           #patch -p1 < "${{ github.workspace }}/.github/patches/xxksu/51_add_susfs_in_gki-android16-6.12.38-deinlined.patch"
 
-          patch -p1 -l --fuzz=3 < <(curl -fsSL "https://raw.githubusercontent.com/yapixel/xxksu_susfs_patch/refs/heads/main/patches/gki-android16-6.12/51_deinlined_susfs_hooks_android16-6.12-2025-09_r38.patch")
+          # Strict apply of the pinned, sha256-verified Patch 51: no fuzz,
+          # any reject fails the job instead of silently drifting.
+          patch -p1 -l --fuzz=0 < "${{ github.workspace }}/upstream_patches/51_deinlined_susfs_hooks_android16-6.12-2025-09_r38.patch"
+          if find . -name '*.rej' -print -quit | grep -q .; then
+            echo "::error::Patch 51 left .rej files behind"
+            find . -name '*.rej'
+            exit 1
+          fi
           
 
       - name: Apply KernelSU SuSFS Patch (11)
@@ -749,7 +796,13 @@ jobs:
         run: |
           echo "=== [11] Apply SuSFS integration patch to KernelSU ==="
           #patch -p1 -l --fuzz=3 < <(curl -fsSL "https://github.com/midori01/KernelSU/commit/xx.patch")
-          patch -p1 -l --fuzz=3 < <(curl -fsSL "https://raw.githubusercontent.com/yapixel/xxksu_susfs_patch/refs/heads/main/patches/xxksu/11_enable_susfs_for_ksu.patch")
+          # Strict apply of the pinned, sha256-verified Patch 11.
+          patch -p1 -l --fuzz=0 < "${{ github.workspace }}/upstream_patches/11_enable_susfs_for_ksu.patch"
+          if find . -name '*.rej' -print -quit | grep -q .; then
+            echo "::error::Patch 11 left .rej files behind"
+            find . -name '*.rej'
+            exit 1
+          fi
 
 
       - name: Inject Defconfig Flags
@@ -932,6 +985,11 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           KSU_BRANCH: ${{ github.event.inputs.ksu_branch || 'rebase' }}
+          UPSTREAM_PATCH_COMMIT: ${{ needs.matrix_prep.outputs.upstream_patch_commit }}
+          PATCH11_SHA256: ${{ needs.matrix_prep.outputs.patch11_sha256 }}
+          PATCH51_SHA256: ${{ needs.matrix_prep.outputs.patch51_sha256 }}
+          MANUAL_RESULT: ${{ needs.build_manual.result }}
+          LSM_RESULT: ${{ needs.build_lsm.result }}
         run: |
           DATE=$(date +"%y%m%d")
           TAG="$DATE"
@@ -966,6 +1024,31 @@ jobs:
           fi
           BUILD_TIME="$(date -u +'%Y-%m-%d %H:%M:%S UTC')"
 
+          # Never publish a partial release silently: work out which
+          # expected variants are missing and say so in the notes.
+          HOOK_MODE="${{ github.event.inputs.hook_mode || 'all' }}"
+          SUSFS_INPUT="${{ github.event.inputs.enable_susfs || 'all' }}"
+          MISSING_VARIANTS=""
+          for hook in manual lsm; do
+            if [ "$HOOK_MODE" != "all" ] && [ "$HOOK_MODE" != "$hook" ]; then continue; fi
+            for susfs in true false; do
+              if [ "$SUSFS_INPUT" != "all" ] && [ "$SUSFS_INPUT" != "$susfs" ]; then continue; fi
+              if [ "$susfs" = "true" ]; then
+                pattern="KSU_TB324ZC_*-${hook}-SUSFS_*.zip"
+                label="${hook}+SuSFS"
+              else
+                pattern="KSU_TB324ZC_*-${hook}-[0-9]*.zip"
+                label="${hook} (no SuSFS)"
+              fi
+              if ! find ./all_artifacts -name "$pattern" -type f | grep -q .; then
+                MISSING_VARIANTS="${MISSING_VARIANTS} ${label}"
+              fi
+            done
+          done
+          if [ -n "$MISSING_VARIANTS" ]; then
+            echo "::warning::Partial release, missing variants:${MISSING_VARIANTS} (manual=${MANUAL_RESULT}, lsm=${LSM_RESULT})"
+          fi
+
           {
             echo "## 📱 $RELEASE_TITLE"
             echo ""
@@ -979,6 +1062,15 @@ jobs:
             echo "| **SuSFS** | \`$SUSFS_VER\` |"
             echo "| **Compiler** | $TOOLCHAIN_DISPLAY |"
             echo "| **Build Date** | $BUILD_TIME |"
+            if [ -n "$UPSTREAM_PATCH_COMMIT" ]; then
+              echo "| **Upstream Patches** | \`yapixel/xxksu_susfs_patch@${UPSTREAM_PATCH_COMMIT}\` |"
+              echo "| **Patch 11 sha256** | \`${PATCH11_SHA256}\` |"
+              echo "| **Patch 51 (GKI r38) sha256** | \`${PATCH51_SHA256}\` |"
+            fi
+            if [ -n "$MISSING_VARIANTS" ]; then
+              echo ""
+              echo "> ⚠️ **Partial release**: the following variants failed to build and are **missing** from this release:${MISSING_VARIANTS} (manual job: \`${MANUAL_RESULT}\`, lsm job: \`${LSM_RESULT}\`)."
+            fi
             if [ -n "$DEBUG_NOTE" ]; then
               echo ""
               echo "$DEBUG_NOTE"
@@ -999,3 +1091,18 @@ jobs:
               --title "$RELEASE_TITLE" \
               --notes-file release_body.md
           fi
+
+  notify_failure:
+    name: Notify Build Failure
+    if: failure() && (needs.build_manual.result == 'failure' || needs.build_lsm.result == 'failure' || needs.matrix_prep.result == 'failure')
+    needs: [matrix_prep, build_manual, build_lsm]
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Open or update failure issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NEEDS_JSON: ${{ toJson(needs) }}
+        run: bash .github/scripts/notify_build_failure.sh "Build Lenovo TB324ZC ZUKOS Kernel GKI + KSU"
