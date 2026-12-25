@@ -5,8 +5,8 @@
   "susfs_repo": "https://gitlab.com/simonpunk/susfs4ksu.git",
   "susfs_branch": "gki-android16-6.12",
   "susfs_last_sha": "fb58aef70a9c2aca8f0f85fba14017af94c4e789",
-  "last_updated": "2026-12-21T22:17:20Z",
+  "last_updated": "2026-12-25T12:43:26Z",
   "patch_repo": "yapixel/xxksu_susfs_patch",
   "patch_branch": "main",
-  "patch_last_sha": "138bd244e6094ca27b63d9d6ccd94ce04a38568d"
+  "patch_last_sha": "524630217da46dead6fc82231e60e92046023515"
 }
