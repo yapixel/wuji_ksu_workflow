@@ -305,6 +305,21 @@ jobs:
           cp -f KernelSU/kernel/include/*.h include/ 2>/dev/null || true
           cp -f KernelSU/kernel/uapi/*.h include/uapi/ 2>/dev/null || true
 
+      - name: Apply midori01 extra Patch (5d73b4be)
+        working-directory: kernel_workspace/common/KernelSU
+        run: |
+          # midori01/KernelSU 5d73b4be49da1fb95c705b74df8be8fa1f4b7f2b "extra":
+          # selinux_hide rewrite, supercall probe ioctls, throne_tracker
+          # manager retention, stop_machine arm64 text patching.
+          # Vendored + sha256-pinned; strict apply, any reject fails.
+          echo "c5a9ebb6a29ce701aba7ff715656fb711e7ba6bdbed55c464f0d65a60f5cc835  ${{ github.workspace }}/.github/patches/xxksu/midori-extra-5d73b4be.patch" | sha256sum -c -
+          patch -p1 -l --fuzz=0 < "${{ github.workspace }}/.github/patches/xxksu/midori-extra-5d73b4be.patch"
+          if find . -name '*.rej' -print -quit | grep -q .; then
+            echo "::error::midori extra patch left .rej files behind"
+            find . -name '*.rej'
+            exit 1
+          fi
+
       - name: Metadata
         id: meta
         run: |
@@ -717,6 +732,21 @@ jobs:
           cp -f KernelSU/kernel/policy/*.h include/ 2>/dev/null || true
           cp -f KernelSU/kernel/include/*.h include/ 2>/dev/null || true
           cp -f KernelSU/kernel/uapi/*.h include/uapi/ 2>/dev/null || true
+
+      - name: Apply midori01 extra Patch (5d73b4be)
+        working-directory: kernel_workspace/common/KernelSU
+        run: |
+          # midori01/KernelSU 5d73b4be49da1fb95c705b74df8be8fa1f4b7f2b "extra":
+          # selinux_hide rewrite, supercall probe ioctls, throne_tracker
+          # manager retention, stop_machine arm64 text patching.
+          # Vendored + sha256-pinned; strict apply, any reject fails.
+          echo "c5a9ebb6a29ce701aba7ff715656fb711e7ba6bdbed55c464f0d65a60f5cc835  ${{ github.workspace }}/.github/patches/xxksu/midori-extra-5d73b4be.patch" | sha256sum -c -
+          patch -p1 -l --fuzz=0 < "${{ github.workspace }}/.github/patches/xxksu/midori-extra-5d73b4be.patch"
+          if find . -name '*.rej' -print -quit | grep -q .; then
+            echo "::error::midori extra patch left .rej files behind"
+            find . -name '*.rej'
+            exit 1
+          fi
 
       - name: Metadata
         id: meta
